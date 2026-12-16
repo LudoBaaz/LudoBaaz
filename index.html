@@ -7,12 +7,13 @@
 <title>LudoBaaz</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#101827;color:white;font-family:Arial;text-align:center;padding:12px}
+body{margin:0;padding:12px;background:#101827;color:white;font-family:Arial;text-align:center}
 h1{color:#ffd34d;margin:8px}
-.panel{background:#1e293b;padding:12px;border-radius:12px;margin:12px auto;max-width:620px}
-button,select{padding:11px 16px;border:0;border-radius:9px;font-size:16px;font-weight:bold;margin:5px}
+.panel{max-width:620px;margin:12px auto;background:#1e293b;padding:12px;border-radius:12px}
+button,select{padding:11px 15px;border:0;border-radius:8px;font-size:16px;font-weight:bold;margin:5px}
 button{background:#ffd34d;color:#111}
-canvas{width:min(96vw,600px);height:auto;background:white;border:5px solid #e9bd42;border-radius:8px;display:block;margin:12px auto;touch-action:manipulation}
+button:disabled{opacity:.45}
+canvas{display:block;width:min(96vw,600px);height:auto;margin:12px auto;background:white;border:4px solid #e9bd42;border-radius:8px;touch-action:manipulation}
 #dice{font-size:48px}
 #status{min-height:42px;padding:8px}
 </style>
@@ -28,21 +29,21 @@ canvas{width:min(96vw,600px);height:auto;background:white;border:5px solid #e9bd
 <option value="3">3 खिलाड़ी</option>
 <option value="4" selected>4 खिलाड़ी</option>
 </select>
-<button onclick="startGame()">नई गेम</button>
+<button onclick="newGame()">नई गेम</button>
 </div>
 
 <canvas id="board" width="600" height="600"></canvas>
 
 <div class="panel">
-<div id="turn">लाल खिलाड़ी की बारी</div>
+<div id="turn"></div>
 <div id="dice">🎲</div>
 <button id="roll" onclick="rollDice()">पासा फेंको</button>
 <div id="status">पासा फेंकें।</div>
 </div>
 
 <div class="panel">
-<button onclick="alert('Online Match का server integration अभी बाकी है।')">Online Match</button>
-<button onclick="alert('Private Room का server integration अभी बाकी है।')">Private Room</button>
+<button onclick="alert('Online गेम के लिए server integration अभी बाकी है।')">Online Match</button>
+<button onclick="alert('Private Room के लिए server integration अभी बाकी है।')">Private Room</button>
 </div>
 
 <script>
@@ -50,7 +51,7 @@ const canvas=document.getElementById("board");
 const ctx=canvas.getContext("2d");
 const S=40;
 
-const path=[
+const track=[
 [6,1],[6,2],[6,3],[6,4],[6,5],
 [5,6],[4,6],[3,6],[2,6],[1,6],[0,6],
 [0,7],[0,8],[1,8],[2,8],[3,8],[4,8],[5,8],
@@ -61,120 +62,86 @@ const path=[
 [8,5],[8,4],[8,3],[8,2],[8,1],[8,0],[7,0],[6,0]
 ];
 
-const players=[
-{name:"लाल",color:"#e53935",light:"#ffcaca",start:0,
+const colors=[
+{name:"लाल",c:"#e53935",light:"#ffcaca",start:0,
 base:[[1.5,1.5],[4.5,1.5],[1.5,4.5],[4.5,4.5]],
-home:[[7,1],[7,2],[7,3],[7,4],[7,5],[7,6]],
-star:0},
-{name:"हरा",color:"#159b50",light:"#c8f3d5",start:13,
+home:[[7,1],[7,2],[7,3],[7,4],[7,5],[7,6]]},
+{name:"हरा",c:"#159b50",light:"#c8f3d5",start:13,
 base:[[10.5,1.5],[13.5,1.5],[10.5,4.5],[13.5,4.5]],
-home:[[13,7],[12,7],[11,7],[10,7],[9,7],[8,7]],
-star:13},
-{name:"पीला",color:"#e5bd00",light:"#fff1a6",start:26,
+home:[[1,7],[2,7],[3,7],[4,7],[5,7],[6,7]]},
+{name:"पीला",c:"#e5bd00",light:"#fff1a6",start:26,
 base:[[10.5,10.5],[13.5,10.5],[10.5,13.5],[13.5,13.5]],
-home:[[7,13],[7,12],[7,11],[7,10],[7,9],[7,8]],
-star:26},
-{name:"नीला",color:"#2584e8",light:"#cce5ff",start:39,
+home:[[7,13],[7,12],[7,11],[7,10],[7,9],[7,8]]},
+{name:"नीला",c:"#2584e8",light:"#cce5ff",start:39,
 base:[[1.5,10.5],[4.5,10.5],[1.5,13.5],[4.5,13.5]],
-home:[[1,7],[2,7],[3,7],[4,7],[5,7],[6,7]],
-star:39}
+home:[[13,7],[12,7],[11,7],[10,7],[9,7],[8,7]]}
 ];
 
 const safe=[0,8,13,21,26,34,39,47];
-let tokens,active,turn,dice,rolled,finished,gameOver;
+let tokens=[],active=[],turn=0,dice=0,rolled=false,gameOver=false;
 
-function rect(x,y,color){
+function square(x,y,color){
 ctx.fillStyle=color;
 ctx.fillRect(x*S,y*S,S,S);
-ctx.strokeStyle="#555";
+ctx.strokeStyle="#777";
 ctx.lineWidth=1;
 ctx.strokeRect(x*S,y*S,S,S);
 }
 
-function base(p,x,y){
+function drawBase(p,x,y){
 ctx.fillStyle=p.light;
 ctx.fillRect(x*S,y*S,6*S,6*S);
-ctx.fillStyle=p.color;
+ctx.fillStyle=p.c;
 ctx.fillRect((x+1)*S,(y+1)*S,4*S,4*S);
 for(let a=0;a<2;a++)for(let b=0;b<2;b++){
 ctx.beginPath();
 ctx.arc((x+2+a*2)*S,(y+2+b*2)*S,17,0,Math.PI*2);
 ctx.fillStyle="white";
 ctx.fill();
-ctx.strokeStyle=p.color;
+ctx.strokeStyle=p.c;
 ctx.lineWidth=2;
 ctx.stroke();
 }
 }
 
-function boardDraw(){
-ctx.clearRect(0,0,600,600);
-ctx.fillStyle="white";
-ctx.fillRect(0,0,600,600);
-
-base(players[0],0,0);
-base(players[1],9,0);
-base(players[2],9,9);
-base(players[3],0,9);
-
-path.forEach((v,i)=>{
-let color="#fff";
-if(i===0)color=players[0].light;
-if(i===13)color=players[1].light;
-if(i===26)color=players[2].light;
-if(i===39)color=players[3].light;
-rect(v[0],v[1],color);
-});
-
-players.forEach(p=>{
-p.home.forEach((v,i)=>rect(v[0],v[1],p.light));
-});
-
-safe.forEach(i=>{
-let v=path[i];
-ctx.fillStyle="#222";
-ctx.font="23px Arial";
-ctx.textAlign="center";
-ctx.textBaseline="middle";
-ctx.fillText("★",v[0]*S+20,v[1]*S+20);
-});
-
-ctx.fillStyle=players[0].color;
+function drawCenter(){
+ctx.fillStyle=colors[0].c;
 ctx.beginPath();ctx.moveTo(240,240);ctx.lineTo(300,300);ctx.lineTo(240,360);ctx.closePath();ctx.fill();
-ctx.fillStyle=players[1].color;
-ctx.beginPath();ctx.moveTo(360,240);ctx.lineTo(300,300);ctx.lineTo(240,240);ctx.closePath();ctx.fill();
-ctx.fillStyle=players[2].color;
-ctx.beginPath();ctx.moveTo(360,360);ctx.lineTo(300,300);ctx.lineTo(360,240);ctx.closePath();ctx.fill();
-ctx.fillStyle=players[3].color;
-ctx.beginPath();ctx.moveTo(240,360);ctx.lineTo(300,300);ctx.lineTo(360,360);ctx.closePath();ctx.fill();
 
-drawTokens();
+ctx.fillStyle=colors[1].c;
+ctx.beginPath();ctx.moveTo(360,240);ctx.lineTo(300,300);ctx.lineTo(240,240);ctx.closePath();ctx.fill();
+
+ctx.fillStyle=colors[2].c;
+ctx.beginPath();ctx.moveTo(360,360);ctx.lineTo(300,300);ctx.lineTo(360,240);ctx.closePath();ctx.fill();
+
+ctx.fillStyle=colors[3].c;
+ctx.beginPath();ctx.moveTo(240,360);ctx.lineTo(300,300);ctx.lineTo(360,360);ctx.closePath();ctx.fill();
 }
 
-function position(pi,ti){
-let pos=tokens[pi][ti];
-if(pos===-1){
-let b=players[pi].base[ti];
+function tokenXY(pi,ti){
+let p=tokens[pi][ti];
+if(p===-1){
+let b=colors[pi].base[ti];
 return [b[0]*S,b[1]*S];
 }
-if(pos>=52){
-let h=players[pi].home[Math.min(5,pos-52)];
+if(p>=52){
+let h=colors[pi].home[p-52];
 return [h[0]*S+20,h[1]*S+20];
 }
-let v=path[(players[pi].start+pos)%52];
+let v=track[(colors[pi].start+p)%52];
 return [v[0]*S+20,v[1]*S+20];
 }
 
 function drawTokens(){
-players.forEach((p,pi)=>{
+colors.forEach((p,pi)=>{
 tokens[pi].forEach((pos,ti)=>{
-let v=position(pi,ti);
+let v=tokenXY(pi,ti);
 ctx.beginPath();
 ctx.arc(v[0],v[1],11,0,Math.PI*2);
-ctx.fillStyle=p.color;
+ctx.fillStyle=p.c;
 ctx.fill();
-ctx.lineWidth=2;
 ctx.strokeStyle="#222";
+ctx.lineWidth=2;
 ctx.stroke();
 ctx.fillStyle="white";
 ctx.font="bold 11px Arial";
@@ -185,107 +152,153 @@ ctx.fillText(ti+1,v[0],v[1]);
 });
 }
 
-function startGame(){
-let n=Number(document.getElementById("count").value);
-active=n===2?[0,2]:n===3?[0,1,2]:[0,1,2,3];
-tokens=players.map(()=>[-1,-1,-1,-1]);
-finished=players.map(()=>0);
-turn=0;dice=0;rolled=false;gameOver=false;
-document.getElementById("dice").textContent="🎲";
-document.getElementById("status").textContent="पासा फेंकें।";
-update();
-boardDraw();
+function drawBoard(){
+ctx.clearRect(0,0,600,600);
+ctx.fillStyle="white";
+ctx.fillRect(0,0,600,600);
+
+drawBase(colors[0],0,0);
+drawBase(colors[1],9,0);
+drawBase(colors[2],9,9);
+drawBase(colors[3],0,9);
+
+track.forEach((v,i)=>{
+let col="#fff";
+if(i===0)col=colors[0].light;
+if(i===13)col=colors[1].light;
+if(i===26)col=colors[2].light;
+if(i===39)col=colors[3].light;
+square(v[0],v[1],col);
+});
+
+colors.forEach(p=>{
+p.home.forEach(v=>square(v[0],v[1],p.light));
+});
+
+safe.forEach(i=>{
+let v=track[i];
+ctx.fillStyle="#222";
+ctx.font="22px Arial";
+ctx.textAlign="center";
+ctx.textBaseline="middle";
+ctx.fillText("★",v[0]*S+20,v[1]*S+20);
+});
+
+drawCenter();
+drawTokens();
 }
 
 function update(){
-document.getElementById("turn").textContent="अब "+players[active[turn]].name+" की बारी";
+document.getElementById("turn").textContent="अब "+colors[active[turn]].name+" की बारी";
 document.getElementById("roll").disabled=rolled||gameOver;
 }
 
-function next(){
-rolled=false;dice=0;
+function newGame(){
+let n=Number(document.getElementById("count").value);
+active=n===2?[0,2]:n===3?[0,1,2]:[0,1,2,3];
+tokens=colors.map(()=>[-1,-1,-1,-1]);
+turn=0;
+dice=0;
+rolled=false;
+gameOver=false;
+document.getElementById("dice").textContent="🎲";
+document.getElementById("status").textContent="पासा फेंकें।";
+update();
+drawBoard();
+}
+
+function nextTurn(){
+rolled=false;
+dice=0;
 turn=(turn+1)%active.length;
 document.getElementById("dice").textContent="🎲";
 update();
-boardDraw();
+drawBoard();
 }
 
 function rollDice(){
 if(rolled||gameOver)return;
-dice=Math.floor(Math.random()*6)+1;
+dice=1+Math.floor(Math.random()*6);
 rolled=true;
 document.getElementById("dice").textContent=["","⚀","⚁","⚂","⚃","⚄","⚅"][dice];
+
 let pi=active[turn];
-let moves=tokens[pi].map((v,i)=>
-(v===-1?dice===6:v+dice<=57)?i:-1).filter(v=>v>=0);
-if(!moves.length){
+let possible=tokens[pi].some(p=>p===-1?dice===6:p+dice<=57);
+
+if(!possible){
 document.getElementById("status").textContent="कोई गोटी नहीं चल सकती।";
-setTimeout(next,800);
+setTimeout(nextTurn,900);
 }else{
-document.getElementById("status").textContent="अपनी चलने वाली गोटी पर टैप करें।";
+document.getElementById("status").textContent="अब अपनी गोटी पर टैप करें।";
 document.getElementById("roll").disabled=true;
 }
 }
 
-function move(pi,ti){
+function moveToken(pi,ti){
 let old=tokens[pi][ti];
 let np=old===-1?0:old+dice;
 if(np>57)return;
+
 tokens[pi][ti]=np;
 
 if(np<52){
-let absolute=(players[pi].start+np)%52;
-if(!safe.includes(absolute)){
+let squareIndex=(colors[pi].start+np)%52;
+
+if(!safe.includes(squareIndex)){
 active.forEach(other=>{
 if(other===pi)return;
 tokens[other].forEach((op,oi)=>{
 if(op>=0&&op<52&&
-(players[other].start+op)%52===absolute){
+(colors[other].start+op)%52===squareIndex){
 tokens[other][oi]=-1;
-document.getElementById("status").textContent=
-players[other].name+" की गोटी कट गई!";
+document.getElementById("status").textContent=colors[other].name+" की गोटी कट गई!";
 }
 });
 });
 }
 }
-boardDraw();
+
+drawBoard();
 
 if(tokens[pi].every(v=>v===57)){
 gameOver=true;
-document.getElementById("status").textContent="🎉 "+players[pi].name+" जीत गया!";
+document.getElementById("status").textContent="🎉 "+colors[pi].name+" जीत गया!";
 document.getElementById("turn").textContent="गेम समाप्त";
 document.getElementById("roll").disabled=true;
 return;
 }
-if(np===57)document.getElementById("status").textContent="गोटी घर पहुंच गई!";
+
 if(dice===6){
-rolled=false;dice=0;
+rolled=false;
+dice=0;
 document.getElementById("dice").textContent="🎲";
 document.getElementById("status").textContent="6 आया! फिर से पासा फेंकें।";
 update();
-}else next();
+}else{
+nextTurn();
+}
 }
 
-canvas.addEventListener("click",e=>{
+canvas.addEventListener("click",function(e){
 if(!rolled||gameOver)return;
-let r=canvas.getBoundingClientRect();
-let x=(e.clientX-r.left)*600/r.width;
-let y=(e.clientY-r.top)*600/r.height;
+let rect=canvas.getBoundingClientRect();
+let x=(e.clientX-rect.left)*600/rect.width;
+let y=(e.clientY-rect.top)*600/rect.height;
 let pi=active[turn];
+
 for(let ti=0;ti<4;ti++){
-let p=position(pi,ti);
-if(Math.hypot(x-p[0],y-p[1])<20){
-let old=tokens[pi][ti];
-if(old===-1&&dice!==6)continue;
-if(old!==-1&&old+dice>57)continue;
-move(pi,ti);
+let v=tokenXY(pi,ti);
+if(Math.hypot(x-v[0],y-v[1])<22){
+let p=tokens[pi][ti];
+if(p===-1&&dice!==6)return;
+if(p>=0&&p+dice>57)return;
+moveToken(pi,ti);
 return;
 }
 }
 });
 
-startGame();
+newGame();
 </script>
 </body>
 </html>
