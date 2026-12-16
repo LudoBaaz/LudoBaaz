@@ -1,0 +1,121 @@
+
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LudoBaaz</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101827;color:white;font-family:Arial;text-align:center}
+header{padding:18px;background:#18243a;font-size:27px;font-weight:bold;color:#ffc928}
+header span{color:white}
+.container{padding:16px;max-width:520px;margin:auto}
+h2{margin:12px}
+.board{display:grid;grid-template-columns:repeat(15,1fr);aspect-ratio:1;background:white;border:5px solid white;border-radius:8px;gap:1px;overflow:hidden}
+.cell{background:#f1f1f1;display:flex;align-items:center;justify-content:center;min-width:0}
+.red{background:#ef4444}
+.green{background:#22a05a}
+.yellow{background:#facc15}
+.blue{background:#3486ed}
+.center{background:conic-gradient(#ef4444 0 25%,#22a05a 0 50%,#facc15 0 75%,#3486ed 0)}
+.base{font-size:clamp(8px,2.8vw,15px);color:white;font-weight:bold}
+.dot{width:65%;height:65%;border-radius:50%;background:white;border:2px solid #333}
+.controls{margin:18px auto;display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+button{border:0;border-radius:12px;padding:13px 20px;font-weight:bold;font-size:16px;cursor:pointer}
+.dice{background:#ffc928;color:#111;font-size:30px;width:75px;height:65px}
+.action{background:#2678ed;color:white}
+.offline{background:#16a05a;color:white}
+.status{padding:14px;background:#202e45;border-radius:12px;margin:15px 0}
+#message{color:#ffd34f;margin:12px}
+</style>
+</head>
+<body>
+<header>🎲 Ludo<span>Baaz</span></header>
+<div class="container">
+<h2>अपना गेम चुनें</h2>
+<div class="controls">
+<button class="offline" onclick="startGame(2)">Offline 2 Player</button>
+<button class="offline" onclick="startGame(4)">Offline 4 Player</button>
+</div>
+<div class="status" id="status">गेम शुरू करने के लिए खिलाड़ी चुनें</div>
+<div class="board" id="board"></div>
+<div class="controls">
+<button class="dice" id="dice" onclick="roll()">🎲</button>
+<button class="action" onclick="newGame()">नया गेम</button>
+</div>
+<div id="message">पहले Offline गेम शुरू करें।</div>
+<h3>Online गेम</h3>
+<div class="controls">
+<button class="action" onclick="onlineJoin(2)">2 Player Online</button>
+<button class="action" onclick="onlineJoin(4)">4 Player Online</button>
+</div>
+<div id="online">Online खेलने के लिए सर्वर से जुड़ें।</div>
+</div>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const colors=['red','green','yellow','blue'];
+const names=['लाल','हरा','पीला','नीला'];
+let players=2,turn=0,dice=0,started=false;
+let socket=null;
+const board=document.getElementById('board');
+const cells=[];
+for(let r=0;r<15;r++){
+ for(let c=0;c<15;c++){
+  let d=document.createElement('div');
+  d.className='cell';
+  let color='';
+  if(r<6&&c<6)color='red';
+  else if(r<6&&c>8)color='green';
+  else if(r>8&&c<6)color='blue';
+  else if(r>8&&c>8)color='yellow';
+  if(color){
+   d.classList.add(color);
+   if((r===1||r===4)&&(c===1||c===4)){
+    let dot=document.createElement('div');dot.className='dot';d.append(dot);
+   }
+  }
+  if(r===6&&c===6)d.classList.add('center');
+  if(r===7&&c===7){d.textContent='🏆';d.style.fontSize='18px'}
+  board.append(d);cells.push(d);
+ }
+}
+function startGame(n){
+ players=n;turn=0;dice=0;started=true;
+ document.getElementById('message').textContent='लाल खिलाड़ी की बारी। पासा फेंकें!';
+ update();
+}
+function update(){
+ document.getElementById('status').textContent=
+ 'खिलाड़ी: '+players+' | बारी: '+names[turn];
+}
+function roll(){
+ if(!started){document.getElementById('message').textContent='पहले गेम शुरू करें।';return}
+ dice=Math.floor(Math.random()*6)+1;
+ document.getElementById('dice').textContent=['','⚀','⚁','⚂','⚃','⚄','⚅'][dice];
+ document.getElementById('message').textContent=
+ names[turn]+' को '+dice+' मिला। '+(dice===6?'फिर से खेलने का मौका!':'');
+ if(dice!==6){turn=(turn+1)%players;update()}
+}
+function newGame(){
+ started=false;dice=0;turn=0;
+ document.getElementById('dice').textContent='🎲';
+ document.getElementById('status').textContent='नया गेम शुरू करने के लिए खिलाड़ी चुनें';
+ document.getElementById('message').textContent='गेम रीसेट हो गया।';
+}
+function onlineJoin(n){
+ const out=document.getElementById('online');
+ if(!socket)socket=io();
+ out.textContent='सर्वर से जुड़ रहे हैं...';
+ socket.emit('quick:join',{players:n,name:'Player'},result=>{
+  out.textContent=result.ok?
+  (result.status==='matched'?'मैच मिल गया!':'रूम कोड: '+result.room.code+' | खिलाड़ी का इंतजार है'):
+  'त्रुटि: '+result.error;
+ });
+ socket.on('match:ready',room=>{
+  out.textContent='मैच शुरू! रूम: '+room.code;
+ });
+}
+</script>
+</body>
+</html>
