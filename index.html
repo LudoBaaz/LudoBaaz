@@ -11,7 +11,7 @@ body{margin:0;padding:12px;background:#101827;color:white;font-family:Arial;text
 h1{color:#ffd34d;margin:8px}
 .panel{max-width:620px;margin:12px auto;background:#1e293b;padding:12px;border-radius:12px}
 button,select{padding:11px 15px;border:0;border-radius:8px;font-size:16px;font-weight:bold;margin:5px}
-button{background:#ffd34d;color:#111}
+button{background:#ffd34d;color:#111;cursor:pointer}
 button:disabled{opacity:.45}
 canvas{display:block;width:min(96vw,600px);height:auto;margin:12px auto;background:white;border:4px solid #e9bd42;border-radius:8px;touch-action:manipulation}
 #dice{font-size:48px}
@@ -48,6 +48,8 @@ canvas{display:block;width:min(96vw,600px);height:auto;margin:12px auto;backgrou
 </div>
 
 <script>
+"use strict";
+
 const canvas=document.getElementById("board");
 const ctx=canvas.getContext("2d");
 const S=40;
@@ -65,36 +67,82 @@ const track=[
 ];
 
 const colors=[
-{
-name:"लाल",c:"#e53935",light:"#ffcaca",start:0,
+{name:"लाल",c:"#e53935",light:"#ffcaca",start:0,
 base:[[2,2],[4,2],[2,4],[4,4]],
-home:[[7,1],[7,2],[7,3],[7,4],[7,5],[7,6]]
-},
-{
-name:"हरा",c:"#159b50",light:"#c8f3d5",start:13,
-base:[[11,2],[13,2],[11,4],[13,4]],
-home:[[1,7],[2,7],[3,7],[4,7],[5,7],[6,7]]
-},
-{
-name:"पीला",c:"#e5bd00",light:"#fff1a6",start:26,
-base:[[11,11],[13,11],[11,13],[13,13]],
-home:[[7,13],[7,12],[7,11],[7,10],[7,9],[7,8]]
-},
-{
-name:"नीला",c:"#2584e8",light:"#cce5ff",start:39,
+home:[[7,1],[7,2],[7,3],[7,4],[7,5],[7,6]]},
+
+{name:"हरा",c:"#159b50",light:"#c8f3d5",start:13,
 base:[[2,11],[4,11],[2,13],[4,13]],
-home:[[13,7],[12,7],[11,7],[10,7],[9,7],[8,7]]
-}
+home:[[1,7],[2,7],[3,7],[4,7],[5,7],[6,7]]},
+
+{name:"पीला",c:"#e5bd00",light:"#fff1a6",start:26,
+base:[[11,11],[13,11],[11,13],[13,13]],
+home:[[7,13],[7,12],[7,11],[7,10],[7,9],[7,8]]},
+
+{name:"नीला",c:"#2584e8",light:"#cce5ff",start:39,
+base:[[11,2],[13,2],[11,4],[13,4]],
+home:[[13,7],[12,7],[11,7],[10,7],[9,7],[8,7]]}
 ];
 
-const safe=
 const safe=[1,8,14,21,27,34,40,47];
+const safeSquares=[...safe,0,13,26,39];
+
 let tokens=[];
 let active=[];
 let turn=0;
 let dice=0;
 let rolled=false;
 let gameOver=false;
+let rollTimer=null;
+let audioCtx=null;
+
+function startAudio(){
+try{
+const AC=window.AudioContext||window.webkitAudioContext;
+if(!AC)return;
+if(!audioCtx)audioCtx=new AC();
+if(audioCtx.state==="suspended")audioCtx.resume();
+}catch(e){}
+}
+
+function tone(freq,duration,type="sine",volume=.06,delay=0){
+if(!audioCtx)return;
+try{
+const osc=audioCtx.createOscillator();
+const gain=audioCtx.createGain();
+const t=audioCtx.currentTime+delay;
+osc.type=type;
+osc.frequency.setValueAtTime(freq,t);
+gain.gain.setValueAtTime(.001,t);
+gain.gain.exponentialRampToValueAtTime(volume,t+.015);
+gain.gain.exponentialRampToValueAtTime(.001,t+duration);
+osc.connect(gain);
+gain.connect(audioCtx.destination);
+osc.start(t);
+osc.stop(t+duration+.03);
+}catch(e){}
+}
+
+function sound(kind){
+if(!audioCtx)return;
+if(kind==="dice"){
+[260,420,330].forEach((f,i)=>tone(f,.08,"square",.035,i*.08));
+}
+if(kind==="move"){
+tone(520,.07);
+tone(680,.06,"sine",.045,.07);
+}
+if(kind==="capture"){
+tone(240,.12,"sawtooth");
+tone(160,.2,"sawtooth",.06,.13);
+}
+if(kind==="finish"){
+[523,659,784].forEach((f,i)=>tone(f,.18,"sine",.07,i*.13));
+}
+if(kind==="win"){
+[523,659,784,1047].forEach((f,i)=>tone(f,.35,"sine",.075,i*.19));
+}
+}
 
 function square(x,y,color){
 ctx.fillStyle=color;
@@ -107,6 +155,9 @@ ctx.strokeRect(x*S,y*S,S,S);
 function drawBase(p,x,y){
 ctx.fillStyle=p.light;
 ctx.fillRect(x*S,y*S,6*S,6*S);
+ctx.strokeStyle="#333";
+ctx.lineWidth=2;
+ctx.strokeRect(x*S,y*S,6*S,6*S);
 ctx.fillStyle=p.c;
 ctx.fillRect((x+1)*S,(y+1)*S,4*S,4*S);
 
@@ -125,12 +176,11 @@ ctx.stroke();
 
 function drawCenter(){
 const parts=[
-{c:colors[0].c,p:[[240,240],[300,300],[240,360]]},
-{c:colors[1].c,p:[[360,240],[300,300],[240,240]]},
-{c:colors[2].c,p:[[360,360],[300,300],[360,240]]},
-{c:colors[3].c,p:[[240,360],[300,300],[360,360]]}
+{c:colors[0].c,p:[[240,240],[360,240],[300,300]]},
+{c:colors[1].c,p:[[240,240],[240,360],[300,300]]},
+{c:colors[2].c,p:[[240,360],[360,360],[300,300]]},
+{c:colors[3].c,p:[[360,240],[360,360],[300,300]]}
 ];
-
 parts.forEach(part=>{
 ctx.beginPath();
 ctx.moveTo(...part.p[0]);
@@ -139,37 +189,40 @@ ctx.lineTo(...part.p[2]);
 ctx.closePath();
 ctx.fillStyle=part.c;
 ctx.fill();
+ctx.strokeStyle="#333";
+ctx.stroke();
 });
 }
 
 function tokenXY(pi,ti){
-let p=tokens[pi][ti];
-
+const p=tokens[pi][ti];
 if(p===-1){
-let b=colors[pi].base[ti];
+const b=colors[pi].base[ti];
 return [b[0]*S,b[1]*S];
 }
-
 if(p>=52){
-let h=colors[pi].home[p-52];
+const h=colors[pi].home[p-52];
 return [h[0]*S+20,h[1]*S+20];
 }
-
-let v=track[(colors[pi].start+p)%52];
+const v=track[(colors[pi].start+p)%52];
 return [v[0]*S+20,v[1]*S+20];
 }
 
 function drawTokens(){
 colors.forEach((p,pi)=>{
 tokens[pi].forEach((pos,ti)=>{
-let v=tokenXY(pi,ti);
+const v=tokenXY(pi,ti);
 ctx.beginPath();
-ctx.arc(v[0],v[1],11,0,Math.PI*2);
+ctx.arc(v[0],v[1],12,0,Math.PI*2);
 ctx.fillStyle=p.c;
 ctx.fill();
 ctx.strokeStyle="#222";
 ctx.lineWidth=2;
 ctx.stroke();
+ctx.beginPath();
+ctx.arc(v[0]-3,v[1]-3,3,0,Math.PI*2);
+ctx.fillStyle="rgba(255,255,255,.45)";
+ctx.fill();
 ctx.fillStyle="white";
 ctx.font="bold 11px Arial";
 ctx.textAlign="center";
@@ -185,9 +238,9 @@ ctx.fillStyle="white";
 ctx.fillRect(0,0,600,600);
 
 drawBase(colors[0],0,0);
-drawBase(colors[1],9,0);
+drawBase(colors[1],0,9);
 drawBase(colors[2],9,9);
-drawBase(colors[3],0,9);
+drawBase(colors[3],9,0);
 
 track.forEach((v,i)=>{
 let col="#fff";
@@ -202,12 +255,11 @@ colors.forEach(p=>{
 p.home.forEach(v=>square(v[0],v[1],p.light));
 });
 
-// 8 सुरक्षित स्टार
 safe.forEach(i=>{
-let v=track[i];
+const v=track[i];
 ctx.save();
-ctx.fillStyle="#222";
-ctx.font="bold 23px Arial";
+ctx.fillStyle="#d5a000";
+ctx.font="bold 25px Arial";
 ctx.textAlign="center";
 ctx.textBaseline="middle";
 ctx.fillText("★",v[0]*S+20,v[1]*S+20);
@@ -219,13 +271,18 @@ drawTokens();
 }
 
 function update(){
+if(!active.length)return;
 document.getElementById("turn").textContent=
 "अब "+colors[active[turn]].name+" की बारी";
 document.getElementById("roll").disabled=rolled||gameOver;
 }
 
 function newGame(){
-let n=Number(document.getElementById("count").value);
+if(rollTimer){
+clearTimeout(rollTimer);
+rollTimer=null;
+}
+const n=Number(document.getElementById("count").value);
 active=n===2?[0,2]:n===3?[0,1,2]:[0,1,2,3];
 tokens=colors.map(()=>[-1,-1,-1,-1]);
 turn=0;
@@ -243,65 +300,86 @@ rolled=false;
 dice=0;
 turn=(turn+1)%active.length;
 document.getElementById("dice").textContent="🎲";
+document.getElementById("status").textContent="पासा फेंकें।";
 update();
 drawBoard();
 }
 
+function canMove(pi){
+return tokens[pi].some(p=>{
+if(p===57)return false;
+if(p===-1)return dice===6;
+return p+dice<=57;
+});
+}
+
 function rollDice(){
 if(rolled||gameOver)return;
-
+startAudio();
+sound("dice");
 dice=1+Math.floor(Math.random()*6);
 rolled=true;
-
 document.getElementById("dice").textContent=
 ["","⚀","⚁","⚂","⚃","⚄","⚅"][dice];
 
-let pi=active[turn];
-let possible=tokens[pi].some(p=>p===-1?dice===6:p+dice<=57);
-
-if(!possible){
-document.getElementById("status").textContent="कोई गोटी नहीं चल सकती।";
+const pi=active[turn];
+if(!canMove(pi)){
+document.getElementById("status").textContent=
+"कोई गोटी नहीं चल सकती। अगली बारी।";
 document.getElementById("roll").disabled=true;
-setTimeout(nextTurn,900);
-}else{
-document.getElementById("status").textContent="अब अपनी गोटी पर टैप करें।";
-document.getElementById("roll").disabled=true;
+rollTimer=setTimeout(()=>{
+rollTimer=null;
+nextTurn();
+},1000);
+return;
 }
+document.getElementById("status").textContent=
+"अब अपनी गोटी पर टैप करें।";
+document.getElementById("roll").disabled=true;
 }
 
 function moveToken(pi,ti){
-let old=tokens[pi][ti];
-let np=old===-1?0:old+dice;
-if(np>57)return;
+const old=tokens[pi][ti];
+const np=old===-1?0:old+dice;
+if(np>57||old===57)return;
 
 tokens[pi][ti]=np;
+sound("move");
+let captured=false;
 
-// गोटी काटना
 if(np<52){
-let squareIndex=(colors[pi].start+np)%52;
-
-if(!safe.includes(squareIndex)){
+const squareIndex=(colors[pi].start+np)%52;
+if(!safeSquares.includes(squareIndex)){
 active.forEach(other=>{
 if(other===pi)return;
-
 tokens[other].forEach((op,oi)=>{
-if(op>=0&&op<52&&
-(colors[other].start+op)%52===squareIndex){
+if(op>=0&&op<52){
+const otherSquare=(colors[other].start+op)%52;
+if(otherSquare===squareIndex){
 tokens[other][oi]=-1;
-document.getElementById("status").textContent=
-colors[other].name+" की गोटी कट गई!";
+captured=true;
+}
 }
 });
 });
 }
+}
+
+if(captured){
+sound("capture");
+document.getElementById("status").textContent="⚔️ विरोधी की गोटी कट गई!";
+}else if(np===57){
+sound("finish");
+document.getElementById("status").textContent="🏠 गोटी फिनिश पर पहुँच गई!";
 }
 
 drawBoard();
 
 if(tokens[pi].every(v=>v===57)){
 gameOver=true;
+sound("win");
 document.getElementById("status").textContent=
-"🎉 "+colors[pi].name+" जीत गया!";
+"🏆 "+colors[pi].name+" जीत गया!";
 document.getElementById("turn").textContent="गेम समाप्त";
 document.getElementById("roll").disabled=true;
 return;
@@ -311,7 +389,9 @@ if(dice===6){
 rolled=false;
 dice=0;
 document.getElementById("dice").textContent="🎲";
+if(!captured&&np!==57){
 document.getElementById("status").textContent="6 आया! फिर से पासा फेंकें।";
+}
 update();
 }else{
 nextTurn();
@@ -320,18 +400,20 @@ nextTurn();
 
 canvas.addEventListener("click",function(e){
 if(!rolled||gameOver)return;
+startAudio();
 
-let rect=canvas.getBoundingClientRect();
-let x=(e.clientX-rect.left)*600/rect.width;
-let y=(e.clientY-rect.top)*600/rect.height;
-let pi=active[turn];
+const rect=canvas.getBoundingClientRect();
+const x=(e.clientX-rect.left)*600/rect.width;
+const y=(e.clientY-rect.top)*600/rect.height;
+const pi=active[turn];
 
 for(let ti=0;ti<4;ti++){
-let v=tokenXY(pi,ti);
+const v=tokenXY(pi,ti);
 if(Math.hypot(x-v[0],y-v[1])<22){
-let p=tokens[pi][ti];
-if(p===-1&&dice!==6)return;
-if(p>=0&&p+dice>57)return;
+const p=tokens[pi][ti];
+if(p===57)continue;
+if(p===-1&&dice!==6)continue;
+if(p>=0&&p+dice>57)continue;
 moveToken(pi,ti);
 return;
 }
