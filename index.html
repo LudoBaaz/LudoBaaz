@@ -55,7 +55,8 @@ const track=[
 [8,1],[8,0],[7,0],[6,0]
 ];
 // Starting route indices for red, green, yellow, blue.
-const starts=[48,35,22,9]; // red, green, yellow, blue: exact outer-track start squares
+// Each player's progress now advances clockwise (+1) from its own entry square.
+const starts=[48,35,22,9];
 const lanes=[
 [[7,1],[7,2],[7,3],[7,4],[7,5]],
 [[13,7],[12,7],[11,7],[10,7],[9,7]],
@@ -81,7 +82,7 @@ function init(){
 }
 function pos(p,progress,token){
  if(progress===-1){const b=bases[p][token];return [(b[0]+.5)*cell,(b[1]+.5)*cell]}
- if(progress<=50){const idx=(starts[p]-progress+52)%52;return center(track[idx])}
+ if(progress<=50){const idx=(starts[p]+progress)%52;return center(track[idx])}
  if(progress<=55)return center(lanes[p][progress-51]);
  return center([7,7]);
 }
@@ -101,7 +102,7 @@ function draw(){
  });
  // Track squares.
  track.forEach((g,i)=>{let col='#fff';if(i===48)col=colors[0];if(i===35)col=colors[1];if(i===22)col=colors[2];if(i===9)col=colors[3];drawCell(g[0],g[1],col,'#aeb7c4')});
- // Four thin-outline safe stars, matching the reference board.
+ // Exactly eight safe stars, positioned on the outer track.
  starCells.forEach(i=>{const [x,y]=center(track[i]);ctx.save();ctx.translate(x,y);ctx.beginPath();for(let k=0;k<10;k++){const a=-Math.PI/2+k*Math.PI/5,r=k%2===0?13:6;const px=Math.cos(a)*r,py=Math.sin(a)*r;k===0?ctx.moveTo(px,py):ctx.lineTo(px,py)}ctx.closePath();ctx.fillStyle='#fff';ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='#aeb4bc';ctx.stroke();ctx.restore()});
  // Colored home lanes.
  lanes.forEach((lane,p)=>lane.forEach(g=>drawCell(g[0],g[1],colors[p],'#ffffff')));
@@ -171,9 +172,9 @@ function moveToken(t){
  players[p].tokens[t]=next;sound('move');
  let captured=false;
  if(next<=50){
-  const idx=(starts[p]-next+52)%52;
+  const idx=(starts[p]+next)%52;
   if(!safe.includes(idx)){
-   players.forEach((op,q)=>{if(q===p)return;op.tokens.forEach((v,k)=>{if(v>=0&&v<=50&&(starts[q]-v+52)%52===idx){op.tokens[k]=-1;captured=true}})});
+   players.forEach((op,q)=>{if(q===p)return;op.tokens.forEach((v,k)=>{if(v>=0&&v<=50&&(starts[q]+v)%52===idx){op.tokens[k]=-1;captured=true}})});
   }
  }
  if(captured)sound('capture');
