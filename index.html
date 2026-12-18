@@ -121,13 +121,14 @@ function draw(){
   if(pr===56)return;
   const [x,y]=pos(p,pr,t);const isLegal=p===turn&&legal.includes(t);
   if(isLegal){ctx.beginPath();ctx.arc(x,y,19,0,Math.PI*2);ctx.fillStyle='#ffe66d';ctx.fill()}
-  // Ludo King-inspired pawn silhouette: colored base ring + white pin body.
-  ctx.save();ctx.shadowColor='#17203388';ctx.shadowBlur=4;ctx.shadowOffsetY=2;
-  ctx.beginPath();ctx.ellipse(x,y+9,11,6,0,0,Math.PI*2);ctx.fillStyle=pl.color;ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#fff';ctx.stroke();
-  ctx.beginPath();ctx.moveTo(x-9,y+1);ctx.bezierCurveTo(x-11,y-8,x-9,y-16,x,y-17);ctx.bezierCurveTo(x+9,y-16,x+11,y-8,x+9,y+1);ctx.lineTo(x,y+14);ctx.closePath();ctx.fillStyle='#f8fafc';ctx.fill();ctx.lineWidth=2.5;ctx.strokeStyle='#7d8794';ctx.stroke();
-  ctx.beginPath();ctx.arc(x,y-8,6,0,Math.PI*2);ctx.fillStyle=pl.color;ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#d5dbe3';ctx.stroke();
+  // Pawn is drawn around the exact home-circle center (x,y).
+  // Its visible bounds are balanced above and below the anchor so it does not look shifted.
+  ctx.save();ctx.shadowColor='#17203366';ctx.shadowBlur=3;ctx.shadowOffsetY=1;
+  ctx.beginPath();ctx.ellipse(x,y+8,10,4.5,0,0,Math.PI*2);ctx.fillStyle=pl.color;ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#fff';ctx.stroke();
+  ctx.beginPath();ctx.moveTo(x-8,y+2);ctx.bezierCurveTo(x-10,y-3,x-8,y-11,x,y-12);ctx.bezierCurveTo(x+8,y-11,x+10,y-3,x+8,y+2);ctx.lineTo(x+5,y+9);ctx.quadraticCurveTo(x,y+12,x-5,y+9);ctx.closePath();ctx.fillStyle='#f8fafc';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#7d8794';ctx.stroke();
+  ctx.beginPath();ctx.arc(x,y-6,4.5,0,Math.PI*2);ctx.fillStyle=pl.color;ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='#d5dbe3';ctx.stroke();
   ctx.restore();
-  ctx.fillStyle='#fff';ctx.font='bold 8px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(t+1),x,y-8);
+  ctx.fillStyle='#fff';ctx.font='bold 7px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(t+1),x,y-6);
  }));
  // Subtle outer border.
  ctx.strokeStyle='#d7dce4';ctx.lineWidth=4;ctx.strokeRect(2,2,596,596);
