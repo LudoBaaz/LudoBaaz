@@ -55,7 +55,7 @@ const track=[
 [8,1],[8,0],[7,0],[6,0]
 ];
 // Starting route indices for red, green, yellow, blue.
-const starts=[48,35,22,9]; // red, green, yellow, blue: exact outer-track start squares
+const starts=[48,9,22,35]; // red, green, yellow, blue: restored approved clockwise starts
 const lanes=[
 [[7,1],[7,2],[7,3],[7,4],[7,5]],
 [[13,7],[12,7],[11,7],[10,7],[9,7]],
@@ -68,7 +68,7 @@ const bases=[
 [[1,10],[3,10],[1,12],[3,12]], // yellow: bottom-left
 [[1,1],[3,1],[1,3],[3,3]] // blue: top-left
 ];
-const safe=[8,21,34,47,48,35,22,9]; // चार स्टार + चार रंगीन शुरुआती खाने
+const safe=[0,8,13,21,26,34,39,47]; // approved eight star/safe positions
 let players,turn,dice,rolled,legal,finished,gameOver,consecutiveSixes;
 const cell=40,off=0;
 function center(g){return [(g[0]+.5)*cell,(g[1]+.5)*cell]}
@@ -125,9 +125,9 @@ function draw(){
   bases[i].forEach(b=>{const [cx,cy]=center(b);ctx.beginPath();ctx.arc(cx,cy,17,0,Math.PI*2);ctx.fillStyle='#f5f6f8';ctx.fill();ctx.lineWidth=3;ctx.strokeStyle=colors[i];ctx.stroke();ctx.beginPath();ctx.arc(cx,cy,11,0,Math.PI*2);ctx.strokeStyle='#d9dee6';ctx.lineWidth=1;ctx.stroke()});
  });
  // Track squares.
- track.forEach((g,i)=>{let col='#fff';if(i===48)col=colors[0];if(i===35)col=colors[1];if(i===22)col=colors[2];if(i===9)col=colors[3];drawPathCell(g,col,'#aeb7c4')});
+ track.forEach((g,i)=>{let col='#fff';if(i===48)col=colors[0];if(i===9)col=colors[1];if(i===22)col=colors[2];if(i===35)col=colors[3];drawPathCell(g,col,'#aeb7c4')});
  // Four thin-outline safe stars, matching the reference board.
- [8,21,34,47].forEach(i=>{const [x,y]=center(track[i]);ctx.save();ctx.translate(x,y);ctx.beginPath();for(let k=0;k<10;k++){const a=-Math.PI/2+k*Math.PI/5,r=k%2===0?13:6;const px=Math.cos(a)*r,py=Math.sin(a)*r;k===0?ctx.moveTo(px,py):ctx.lineTo(px,py)}ctx.closePath();ctx.fillStyle='#fff';ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='#aeb4bc';ctx.stroke();ctx.restore()});
+ safe.forEach(i=>{const [x,y]=center(track[i]);ctx.save();ctx.translate(x,y);ctx.beginPath();for(let k=0;k<10;k++){const a=-Math.PI/2+k*Math.PI/5,r=k%2===0?13:6;const px=Math.cos(a)*r,py=Math.sin(a)*r;k===0?ctx.moveTo(px,py):ctx.lineTo(px,py)}ctx.closePath();ctx.fillStyle='#fff';ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='#aeb4bc';ctx.stroke();ctx.restore()});
  // Colored home lanes.
  lanes.forEach((lane,p)=>lane.forEach(g=>drawPathCell(g,colors[p],'#ffffff')));
  // Center four triangles.
