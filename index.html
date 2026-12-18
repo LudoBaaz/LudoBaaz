@@ -55,7 +55,7 @@ const track=[
 [8,1],[8,0],[7,0],[6,0]
 ];
 // Starting route indices for red, green, yellow, blue.
-const starts=[48,9,22,35]; // red, green, yellow, blue: restored approved clockwise starts
+const starts=[48,35,22,9]; // red, green, yellow, blue: aligned with each color's home lane
 const lanes=[
 [[7,1],[7,2],[7,3],[7,4],[7,5]],
 [[13,7],[12,7],[11,7],[10,7],[9,7]],
@@ -80,7 +80,7 @@ function init(){
 }
 function pos(p,progress,token){
  if(progress===-1){const b=bases[p][token];return [(b[0]+.5)*cell,(b[1]+.5)*cell]}
- if(progress<=50){const idx=(starts[p]+progress)%52;return center(track[idx])}
+ if(progress<=50){const idx=(starts[p]-progress+52*2)%52;return center(track[idx])}
  if(progress<=55)return center(lanes[p][progress-51]);
  return center([7,7]);
 }
@@ -98,7 +98,7 @@ function colorsOnCell(g){
  players.forEach((pl,p)=>pl.tokens.forEach(v=>{
   if(v<0||v>55)return;
   let at=null;
-  if(v<=50)at=track[(starts[p]+v)%52];
+  if(v<=50)at=track[(starts[p]-v+52*2)%52];
   else at=lanes[p][v-51];
   if(at&&at[0]===g[0]&&at[1]===g[1]&&!found.includes(pl.color))found.push(pl.color);
  }));
@@ -120,12 +120,12 @@ function draw(){
  const yards=[{x:9,y:0,p:0},{x:9,y:9,p:1},{x:0,y:9,p:2},{x:0,y:0,p:3}];
  yards.forEach(({x:gx,y:gy,p:i})=>{
   const x=gx*cell,y=gy*cell;const grad=ctx.createLinearGradient(x,y,x+240,y+240);grad.addColorStop(0,colors[i]);grad.addColorStop(1,colors[i]);ctx.fillStyle=grad;ctx.fillRect(x,y,6*cell,6*cell);
-  rounded(x+19,y+19,202,202,2,'#fff');
+  rounded(x+19,y+19,202,202,2,darker(colors[i]));
   ctx.strokeStyle='#e1e5eb';ctx.lineWidth=2;ctx.strokeRect(x+20,y+20,200,200);
-  bases[i].forEach(b=>{const [cx,cy]=center(b);ctx.beginPath();ctx.arc(cx,cy,17,0,Math.PI*2);ctx.fillStyle='#f5f6f8';ctx.fill();ctx.lineWidth=3;ctx.strokeStyle=colors[i];ctx.stroke();ctx.beginPath();ctx.arc(cx,cy,11,0,Math.PI*2);ctx.strokeStyle='#d9dee6';ctx.lineWidth=1;ctx.stroke()});
+  bases[i].forEach(b=>{const [cx,cy]=center(b);ctx.beginPath();ctx.arc(cx,cy,17,0,Math.PI*2);ctx.fillStyle=colors[i];ctx.fill();ctx.lineWidth=3;ctx.strokeStyle='#ffffff';ctx.stroke();ctx.beginPath();ctx.arc(cx,cy,11,0,Math.PI*2);ctx.strokeStyle=darker(colors[i]);ctx.lineWidth=1;ctx.stroke()});
  });
  // Track squares.
- track.forEach((g,i)=>{let col='#fff';if(i===48)col=colors[0];if(i===9)col=colors[1];if(i===22)col=colors[2];if(i===35)col=colors[3];drawPathCell(g,col,'#aeb7c4')});
+ track.forEach((g,i)=>{let col='#fff';if(i===48)col=colors[0];if(i===35)col=colors[1];if(i===22)col=colors[2];if(i===9)col=colors[3];drawPathCell(g,col,'#aeb7c4')});
  // Four thin-outline safe stars, matching the reference board.
  safe.forEach(i=>{const [x,y]=center(track[i]);ctx.save();ctx.translate(x,y);ctx.beginPath();for(let k=0;k<10;k++){const a=-Math.PI/2+k*Math.PI/5,r=k%2===0?13:6;const px=Math.cos(a)*r,py=Math.sin(a)*r;k===0?ctx.moveTo(px,py):ctx.lineTo(px,py)}ctx.closePath();ctx.fillStyle='#fff';ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='#aeb4bc';ctx.stroke();ctx.restore()});
  // Colored home lanes.
@@ -196,9 +196,9 @@ function moveToken(t){
  players[p].tokens[t]=next;sound('move');
  let captured=false;
  if(next<=50){
-  const idx=(starts[p]+next)%52;
+  const idx=(starts[p]-next+52*2)%52;
   if(!safe.includes(idx)){
-   players.forEach((op,q)=>{if(q===p)return;op.tokens.forEach((v,k)=>{if(v>=0&&v<=50&&(starts[q]+v)%52===idx){op.tokens[k]=-1;captured=true}})});
+   players.forEach((op,q)=>{if(q===p)return;op.tokens.forEach((v,k)=>{if(v>=0&&v<=50&&(starts[q]-v+52*2)%52===idx){op.tokens[k]=-1;captured=true}})});
   }
  }
  if(captured)sound('capture');
