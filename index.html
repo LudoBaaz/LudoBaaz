@@ -23,7 +23,20 @@ canvas{display:block;width:100%;height:auto;touch-action:manipulation;border-rad
 .controls{display:flex;justify-content:center;align-items:center;gap:12px;margin-top:10px}
 button{border:0;border-radius:12px;padding:12px 18px;font-weight:800;font-size:16px;cursor:pointer;color:#172033;background:linear-gradient(#ffe58b,#ffbd24);box-shadow:0 4px 0 #9b6500}
 button:disabled{opacity:.45;cursor:not-allowed}
-#dice{width:58px;height:58px;border-radius:13px;background:#fff;color:#182235;display:grid;place-items:center;font-size:34px;font-weight:900;box-shadow:inset 0 -4px #d0d5dd,0 4px 0 #777}
+#dice{width:62px;height:62px;display:grid;place-items:center;perspective:500px;background:transparent;box-shadow:none;overflow:visible}
+.dice-cube{position:relative;width:44px;height:44px;transform-style:preserve-3d;transition:transform .65s cubic-bezier(.2,.8,.2,1);filter:drop-shadow(0 4px 2px #0007)}
+.dice-face{position:absolute;inset:0;display:grid;place-items:center;border:1px solid #cbd5e1;border-radius:9px;background:linear-gradient(145deg,#fff,#e8edf4);color:#172033;font-size:35px;line-height:1;font-weight:900;box-shadow:inset 0 -3px 0 #cbd2dc}
+.dice-front{transform:translateZ(22px)}.dice-back{transform:rotateY(180deg) translateZ(22px)}
+.dice-right{transform:rotateY(90deg) translateZ(22px)}.dice-left{transform:rotateY(-90deg) translateZ(22px)}
+.dice-top{transform:rotateX(90deg) translateZ(22px)}.dice-bottom{transform:rotateX(-90deg) translateZ(22px)}
+.dice-cube.face-1{transform:rotateX(0deg) rotateY(0deg)}
+.dice-cube.face-2{transform:rotateX(-90deg) rotateY(0deg)}
+.dice-cube.face-3{transform:rotateX(0deg) rotateY(-90deg)}
+.dice-cube.face-4{transform:rotateX(0deg) rotateY(90deg)}
+.dice-cube.face-5{transform:rotateX(90deg) rotateY(0deg)}
+.dice-cube.face-6{transform:rotateX(0deg) rotateY(180deg)}
+.dice-cube.rolling{animation:diceTumble .95s cubic-bezier(.25,.75,.25,1) both}
+@keyframes diceTumble{0%{transform:rotateX(0) rotateY(0) scale(1)}35%{transform:rotateX(390deg) rotateY(300deg) scale(1.12)}70%{transform:rotateX(690deg) rotateY(610deg) scale(1.08)}100%{transform:rotateX(1080deg) rotateY(900deg) scale(1)}}
 .players{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:12px}
 .player{border-radius:10px;padding:8px 3px;font-size:12px;font-weight:800;border:2px solid transparent;background:#26354b}
 .player.active{border-color:#ffe071;box-shadow:0 0 0 2px #ffcf3e55}
@@ -38,7 +51,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
  <div class="modebar" id="modebar"><button type="button" data-mode="computer" class="selected">कंप्यूटर</button><button type="button" data-mode="two">2 खिलाड़ी</button><button type="button" data-mode="four">4 खिलाड़ी</button></div>
  <div class="boardbox"><canvas id="board" width="600" height="600"></canvas></div>
  <div class="panel">
-  <div class="topline"><div class="turn" id="turn">🔴 लाल की बारी</div><div id="dice" aria-label="पासा">⚀</div></div>
+  <div class="topline"><div class="turn" id="turn">🔴 लाल की बारी</div><div id="dice" aria-label="पासा"><div class="dice-cube face-1"><span class="dice-face dice-front">⚀</span><span class="dice-face dice-back">⚅</span><span class="dice-face dice-right">⚂</span><span class="dice-face dice-left">⚃</span><span class="dice-face dice-top">⚁</span><span class="dice-face dice-bottom">⚄</span></div></div></div>
   <div id="status">पासा फेंकें। 6 आने पर गोटी घर से निकलेगी।</div>
   <div class="controls"><button id="roll">पासा फेंको 🎲</button><button id="new">नई बाज़ी ↻</button></div>
   <div class="players" id="players"></div>
@@ -76,7 +89,8 @@ const safe=[0,8,13,21,26,34,39,47]; // safe cells for gameplay (including unmark
 const stars=[40,27,14,1]; // 8th square AFTER each color start: red, green, yellow, blue
 let players,turn,dice,rolled,legal,finished,gameOver,consecutiveSixes;
 let gameMode='computer',activePlayers=[0,1,2,3],computerTimer=null,turnTimer=null;
-let animating=false,moveTimer=null,moveSerial=0;
+let animating=false,moveTimer=null,moveSerial=0,diceAnimTimer=null;
+function showDice(value,rolling=false){const cube=diceEl.querySelector('.dice-cube');if(!cube)return;clearTimeout(diceAnimTimer);cube.className='dice-cube'+(rolling?' rolling':' face-'+value);if(rolling)diceAnimTimer=setTimeout(()=>{cube.className='dice-cube face-'+value},950)}
 const cell=40,off=0;
 function isComputerTurn(){return gameMode==='computer'&&turn!==0}
 function nextActivePlayer(){
@@ -95,7 +109,7 @@ function init(){
  moveSerial++;animating=false;
  players=colors.map((c,i)=>({color:c,tokens:[-1,-1,-1,-1],done:0}));
  turn=0;dice=1;rolled=false;legal=[];finished=[];gameOver=false;consecutiveSixes=0;
- diceEl.textContent='⚀';statusEl.textContent='पासा फेंकें। 6 आने पर गोटी घर से निकलेगी।';
+ showDice(1);statusEl.textContent='पासा फेंकें। 6 आने पर गोटी घर से निकलेगी।';
  updateUI();draw();scheduleComputer();
 }
 function pos(p,progress,token){
@@ -204,7 +218,7 @@ rollBtn.onclick=()=>{
  if(rolled||gameOver||animating)return;
  dice=Math.floor(Math.random()*6)+1;
  if(dice===6){consecutiveSixes++;if(consecutiveSixes===3){consecutiveSixes=0;rolled=false;legal=[];statusEl.textContent='लगातार 3 बार 6 आया। बारी खत्म!';nextActivePlayer();updateUI();draw();scheduleComputer();return;}}else consecutiveSixes=0;
- rolled=true;diceEl.textContent=['','⚀','⚁','⚂','⚃','⚄','⚅'][dice];sound('roll');
+ rolled=true;showDice(dice,true);sound('roll');
  legal=validMoves(turn,dice);
  if(!legal.length){statusEl.textContent=dice===6?'6 आया, लेकिन कोई चाल उपलब्ध नहीं। फिर से पासा फेंकें।':'कोई चाल नहीं। अगली बारी।';rollBtn.disabled=true;clearTimeout(turnTimer);turnTimer=setTimeout(()=>{nextTurn(dice===6);statusEl.textContent=dice===6?'फिर से पासा फेंकें।':'अगले खिलाड़ी की बारी।'},850)}
  else statusEl.textContent=isComputerTurn()?'कंप्यूटर चाल चुन रहा है...':(legal.length===1?'चमकती गोटी पर टैप करें।':'अपनी चमकती हुई गोटी चुनें।');
