@@ -17,6 +17,9 @@ canvas{display:block;width:100%;height:auto;touch-action:manipulation;border-rad
 .topline{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .turn{font-weight:800;font-size:17px}
 #status{font-size:13px;color:#d7e2f2;margin-top:7px;min-height:18px}
+.modebar{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
+.modebar button{padding:10px 4px;font-size:12px;border-radius:9px}
+.modebar button.selected{background:linear-gradient(#fff1ad,#ffc12c);outline:2px solid #fff}
 .controls{display:flex;justify-content:center;align-items:center;gap:12px;margin-top:10px}
 button{border:0;border-radius:12px;padding:12px 18px;font-weight:800;font-size:16px;cursor:pointer;color:#172033;background:linear-gradient(#ffe58b,#ffbd24);box-shadow:0 4px 0 #9b6500}
 button:disabled{opacity:.45;cursor:not-allowed}
@@ -32,6 +35,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <body>
 <h1>🎲 LudoBaaz</h1><p class="sub">Apna game • Apni baazi</p>
 <div class="wrap">
+ <div class="modebar" id="modebar"><button type="button" data-mode="computer" class="selected">कंप्यूटर</button><button type="button" data-mode="two">2 खिलाड़ी</button><button type="button" data-mode="four">4 खिलाड़ी</button></div>
  <div class="boardbox"><canvas id="board" width="600" height="600"></canvas></div>
  <div class="panel">
   <div class="topline"><div class="turn" id="turn">🔴 लाल की बारी</div><div id="dice" aria-label="पासा">⚀</div></div>
@@ -71,13 +75,26 @@ const bases=[
 const safe=[0,8,13,21,26,34,39,47]; // safe cells for gameplay (including unmarked starting squares)
 const stars=[40,27,14,1]; // 8th square AFTER each color start: red, green, yellow, blue
 let players,turn,dice,rolled,legal,finished,gameOver,consecutiveSixes;
+let gameMode='computer',activePlayers=[0,1,2,3],computerTimer=null,turnTimer=null;
 const cell=40,off=0;
+function isComputerTurn(){return gameMode==='computer'&&turn!==0}
+function nextActivePlayer(){
+ const at=activePlayers.indexOf(turn);
+ turn=activePlayers[(at+1)%activePlayers.length];
+}
+function scheduleComputer(){
+ clearTimeout(computerTimer);
+ if(!gameOver&&isComputerTurn()&&!rolled){
+  computerTimer=setTimeout(()=>rollBtn.onclick(),650);
+ }
+}
 function center(g){return [(g[0]+.5)*cell,(g[1]+.5)*cell]}
 function init(){
+ clearTimeout(computerTimer);clearTimeout(turnTimer);
  players=colors.map((c,i)=>({color:c,tokens:[-1,-1,-1,-1],done:0}));
  turn=0;dice=1;rolled=false;legal=[];finished=[];gameOver=false;consecutiveSixes=0;
  diceEl.textContent='⚀';statusEl.textContent='पासा फेंकें। 6 आने पर गोटी घर से निकलेगी।';
- updateUI();draw();
+ updateUI();draw();scheduleComputer();
 }
 function pos(p,progress,token){
  if(progress===-1){const b=bases[p][token];return [(b[0]+.5)*cell,(b[1]+.5)*cell]}
@@ -165,9 +182,9 @@ function sound(type){
  }catch(e){}
 }
 function updateUI(){
- turnEl.textContent=emojis[turn]+' '+names[turn]+' की बारी';
- playersEl.innerHTML=players.map((p,i)=>`<div class="player ${i===turn&&!gameOver?'active':''}"><span class="dot" style="background:${p.color}"></span>${names[i]}<br>${p.done}/4 घर</div>`).join('');
- rollBtn.disabled=rolled||gameOver;
+ turnEl.textContent=emojis[turn]+' '+names[turn]+' की बारी'+(isComputerTurn()?' (कंप्यूटर)':'');
+ playersEl.innerHTML=players.map((p,i)=>`<div class="player ${i===turn&&!gameOver?'active':''}" style="${activePlayers.includes(i)?'':'opacity:.35'}"><span class="dot" style="background:${p.color}"></span>${names[i]}<br>${p.done}/4 घर</div>`).join('');
+ rollBtn.disabled=rolled||gameOver||isComputerTurn();
 }
 function validMoves(p,d){
  const arr=[];
@@ -179,18 +196,35 @@ function validMoves(p,d){
  return arr;
 }
 function nextTurn(extra){
- rolled=false;legal=[];if(!extra)turn=(turn+1)%4;updateUI();draw();
+ rolled=false;legal=[];if(!extra)nextActivePlayer();updateUI();draw();scheduleComputer();
 }
 rollBtn.onclick=()=>{
  if(rolled||gameOver)return;
  dice=Math.floor(Math.random()*6)+1;
- if(dice===6){consecutiveSixes++;if(consecutiveSixes===3){consecutiveSixes=0;rolled=false;legal=[];statusEl.textContent='लगातार 3 बार 6 आया। आपकी बारी खत्म!';turn=(turn+1)%4;updateUI();draw();return;}}else consecutiveSixes=0;
+ if(dice===6){consecutiveSixes++;if(consecutiveSixes===3){consecutiveSixes=0;rolled=false;legal=[];statusEl.textContent='लगातार 3 बार 6 आया। बारी खत्म!';nextActivePlayer();updateUI();draw();scheduleComputer();return;}}else consecutiveSixes=0;
  rolled=true;diceEl.textContent=['','⚀','⚁','⚂','⚃','⚄','⚅'][dice];sound('roll');
  legal=validMoves(turn,dice);
- if(!legal.length){statusEl.textContent=dice===6?'6 आया, लेकिन कोई चाल उपलब्ध नहीं। फिर से पासा फेंकें।':'कोई चाल नहीं। अगली बारी।';rollBtn.disabled=true;setTimeout(()=>{nextTurn(dice===6);statusEl.textContent=dice===6?'फिर से पासा फेंकें।':'अगले खिलाड़ी की बारी।'},850)}
- else statusEl.textContent=legal.length===1?'चमकती गोटी पर टैप करें।':'अपनी चमकती हुई गोटी चुनें।';
+ if(!legal.length){statusEl.textContent=dice===6?'6 आया, लेकिन कोई चाल उपलब्ध नहीं। फिर से पासा फेंकें।':'कोई चाल नहीं। अगली बारी।';rollBtn.disabled=true;clearTimeout(turnTimer);turnTimer=setTimeout(()=>{nextTurn(dice===6);statusEl.textContent=dice===6?'फिर से पासा फेंकें।':'अगले खिलाड़ी की बारी।'},850)}
+ else statusEl.textContent=isComputerTurn()?'कंप्यूटर चाल चुन रहा है...':(legal.length===1?'चमकती गोटी पर टैप करें।':'अपनी चमकती हुई गोटी चुनें।');
  updateUI();draw();
+ if(legal.length&&isComputerTurn())computerTimer=setTimeout(computerMove,700);
 };
+function computerMove(){
+ if(!isComputerTurn()||!rolled||!legal.length||gameOver)return;
+ let choice=legal[0],bestScore=-1e9;
+ legal.forEach(t=>{
+  const old=players[turn].tokens[t],next=old===-1?0:old+dice;
+  let score=next*2;
+  if(old===-1)score+=18;
+  if(next===56)score+=10000;
+  if(next<=50){
+   const idx=(starts[turn]-next+52*2)%52;
+   if(!safe.includes(idx))players.forEach((op,q)=>{if(q!==turn)op.tokens.forEach(v=>{if(v>=0&&v<=50&&(starts[q]-v+52*2)%52===idx)score+=500})});
+  }
+  if(score>bestScore){bestScore=score;choice=t;}
+ });
+ moveToken(choice);
+}
 function moveToken(t){
  if(!rolled||!legal.includes(t)||gameOver)return;
  const p=turn,old=players[p].tokens[t],next=old===-1?0:old+dice;
@@ -209,14 +243,22 @@ function moveToken(t){
  if(players[p].done===4){gameOver=true;statusEl.textContent='🏆 '+names[p]+' जीत गया! LudoBaaz का बादशाह!';sound('win');}
  const extra=dice===6||captured||next===56;
  if(dice!==6)consecutiveSixes=0;
- rolled=false;legal=[];if(!gameOver&&!extra){turn=(turn+1)%4;consecutiveSixes=0;}
- updateUI();draw();
+ rolled=false;legal=[];if(!gameOver&&!extra){nextActivePlayer();consecutiveSixes=0;}
+ updateUI();draw();scheduleComputer();
 }
 cvs.addEventListener('click',e=>{
+ if(isComputerTurn())return;
  const r=cvs.getBoundingClientRect(),x=(e.clientX-r.left)*600/r.width,y=(e.clientY-r.top)*600/r.height;
  let best=null,dist=1e9;
  players[turn].tokens.forEach((v,i)=>{if(!legal.includes(i))return;const [tx,ty]=pos(turn,v,i),d=Math.hypot(x-tx,y-ty);if(d<dist){dist=d;best=i}});
  if(best!==null&&dist<34)moveToken(best);
+});
+document.querySelectorAll('#modebar button').forEach(btn=>btn.onclick=()=>{
+ gameMode=btn.dataset.mode;
+ activePlayers=gameMode==='two'?[0,2]:[0,1,2,3];
+ document.querySelectorAll('#modebar button').forEach(b=>b.classList.toggle('selected',b===btn));
+ init();
+ statusEl.textContent=gameMode==='computer'?'कंप्यूटर मोड: तुम लाल से खेलो, बाकी चाल कंप्यूटर चलेगा।':gameMode==='two'?'2 खिलाड़ी मोड: लाल और पीला खेलेंगे।':'4 खिलाड़ी मोड: सभी चार रंग खेलेंगे।';
 });
 newBtn.onclick=()=>{if(confirm('नई बाज़ी शुरू करें?'))init()};
 init();
