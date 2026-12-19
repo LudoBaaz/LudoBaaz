@@ -142,7 +142,7 @@ function draw(){
   const x=gx*cell,y=gy*cell;const grad=ctx.createLinearGradient(x,y,x+240,y+240);grad.addColorStop(0,colors[i]);grad.addColorStop(1,colors[i]);ctx.fillStyle=grad;ctx.fillRect(x,y,6*cell,6*cell);
   rounded(x+19,y+19,202,202,2,darker(colors[i]));
   ctx.strokeStyle='#e1e5eb';ctx.lineWidth=2;ctx.strokeRect(x+20,y+20,200,200);
-  bases[i].forEach(b=>{const [cx,cy]=center(b);ctx.beginPath();ctx.arc(cx,cy,17,0,Math.PI*2);ctx.fillStyle=colors[i];ctx.fill();ctx.lineWidth=3;ctx.strokeStyle=darker(colors[i]);ctx.stroke();ctx.beginPath();ctx.arc(cx,cy,11,0,Math.PI*2);ctx.strokeStyle=darker(colors[i]);ctx.lineWidth=1;ctx.stroke()});
+  bases[i].forEach((b,j)=>{const [cx,cy]=center(b);ctx.beginPath();ctx.arc(cx,cy,17,0,Math.PI*2);ctx.fillStyle=players[i].tokens[j]===-1?colors[i]:'#fff';ctx.fill();ctx.lineWidth=3;ctx.strokeStyle=darker(colors[i]);ctx.stroke();ctx.beginPath();ctx.arc(cx,cy,11,0,Math.PI*2);ctx.strokeStyle=darker(colors[i]);ctx.lineWidth=1;ctx.stroke()});
  });
  // Track squares.
  track.forEach((g,i)=>{let col='#fff';if(i===48)col=colors[0];if(i===35)col=colors[1];if(i===22)col=colors[2];if(i===9)col=colors[3];drawPathCell(g,col,'#aeb7c4')});
