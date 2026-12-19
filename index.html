@@ -76,6 +76,7 @@ const safe=[0,8,13,21,26,34,39,47]; // safe cells for gameplay (including unmark
 const stars=[40,27,14,1]; // 8th square AFTER each color start: red, green, yellow, blue
 let players,turn,dice,rolled,legal,finished,gameOver,consecutiveSixes;
 let gameMode='computer',activePlayers=[0,1,2,3],computerTimer=null,turnTimer=null;
+let animating=false,moveTimer=null,moveSerial=0;
 const cell=40,off=0;
 function isComputerTurn(){return gameMode==='computer'&&turn!==0}
 function nextActivePlayer(){
@@ -90,7 +91,8 @@ function scheduleComputer(){
 }
 function center(g){return [(g[0]+.5)*cell,(g[1]+.5)*cell]}
 function init(){
- clearTimeout(computerTimer);clearTimeout(turnTimer);
+ clearTimeout(computerTimer);clearTimeout(turnTimer);clearTimeout(moveTimer);
+ moveSerial++;animating=false;
  players=colors.map((c,i)=>({color:c,tokens:[-1,-1,-1,-1],done:0}));
  turn=0;dice=1;rolled=false;legal=[];finished=[];gameOver=false;consecutiveSixes=0;
  diceEl.textContent='⚀';statusEl.textContent='पासा फेंकें। 6 आने पर गोटी घर से निकलेगी।';
@@ -184,7 +186,7 @@ function sound(type){
 function updateUI(){
  turnEl.textContent=emojis[turn]+' '+names[turn]+' की बारी'+(isComputerTurn()?' (कंप्यूटर)':'');
  playersEl.innerHTML=players.map((p,i)=>`<div class="player ${i===turn&&!gameOver?'active':''}" style="${activePlayers.includes(i)?'':'opacity:.35'}"><span class="dot" style="background:${p.color}"></span>${names[i]}<br>${p.done}/4 घर</div>`).join('');
- rollBtn.disabled=rolled||gameOver||isComputerTurn();
+ rollBtn.disabled=rolled||gameOver||isComputerTurn()||animating;
 }
 function validMoves(p,d){
  const arr=[];
@@ -199,7 +201,7 @@ function nextTurn(extra){
  rolled=false;legal=[];if(!extra)nextActivePlayer();updateUI();draw();scheduleComputer();
 }
 rollBtn.onclick=()=>{
- if(rolled||gameOver)return;
+ if(rolled||gameOver||animating)return;
  dice=Math.floor(Math.random()*6)+1;
  if(dice===6){consecutiveSixes++;if(consecutiveSixes===3){consecutiveSixes=0;rolled=false;legal=[];statusEl.textContent='लगातार 3 बार 6 आया। बारी खत्म!';nextActivePlayer();updateUI();draw();scheduleComputer();return;}}else consecutiveSixes=0;
  rolled=true;diceEl.textContent=['','⚀','⚁','⚂','⚃','⚄','⚅'][dice];sound('roll');
@@ -210,7 +212,7 @@ rollBtn.onclick=()=>{
  if(legal.length&&isComputerTurn())computerTimer=setTimeout(computerMove,700);
 };
 function computerMove(){
- if(!isComputerTurn()||!rolled||!legal.length||gameOver)return;
+ if(!isComputerTurn()||!rolled||!legal.length||gameOver||animating)return;
  let choice=legal[0],bestScore=-1e9;
  legal.forEach(t=>{
   const old=players[turn].tokens[t],next=old===-1?0:old+dice;
@@ -226,28 +228,98 @@ function computerMove(){
  moveToken(choice);
 }
 function moveToken(t){
- if(!rolled||!legal.includes(t)||gameOver)return;
- const p=turn,old=players[p].tokens[t],next=old===-1?0:old+dice;
- players[p].tokens[t]=next;sound('move');
- let captured=false;
- if(next<=50){
-  const idx=(starts[p]-next+52*2)%52;
-  if(!safe.includes(idx)){
-   players.forEach((op,q)=>{if(q===p)return;op.tokens.forEach((v,k)=>{if(v>=0&&v<=50&&(starts[q]-v+52*2)%52===idx){op.tokens[k]=-1;captured=true}})});
-  }
+ if(!rolled||!legal.includes(t)||gameOver||animating)return;
+
+ const p=turn,old=players[p].tokens[t];
+ const next=old===-1?0:old+dice;
+
+ animating=true;
+ const runId=++moveSerial;
+ const steps=[];
+
+ if(old===-1){
+  steps.push(0);
+ }else{
+  for(let v=old+1;v<=next;v++)steps.push(v);
  }
- if(captured)sound('capture');
- if(next===56){players[p].done=Math.min(4,players[p].done+1);statusEl.textContent='गोटी घर पहुँच गई! शानदार!'}
- else if(captured)statusEl.textContent='दुश्मन की गोटी कट गई! फिर से चाल मिली।';
- else statusEl.textContent='गोटी चल गई।';
- if(players[p].done===4){gameOver=true;statusEl.textContent='🏆 '+names[p]+' जीत गया! LudoBaaz का बादशाह!';sound('win');}
- const extra=dice===6||captured||next===56;
- if(dice!==6)consecutiveSixes=0;
- rolled=false;legal=[];if(!gameOver&&!extra){nextActivePlayer();consecutiveSixes=0;}
- updateUI();draw();scheduleComputer();
+
+ sound('move');
+ updateUI();
+
+ let step=0;
+
+ function animateStep(){
+  if(runId!==moveSerial)return;
+
+  if(step<steps.length){
+   players[p].tokens[t]=steps[step++];
+   draw();
+   moveTimer=setTimeout(animateStep,180);
+   return;
+  }
+
+  animating=false;
+
+  let captured=false;
+
+  if(next<=50){
+   const idx=(starts[p]-next+52*2)%52;
+
+   if(!safe.includes(idx)){
+    players.forEach((op,q)=>{
+     if(q===p)return;
+
+     op.tokens.forEach((v,k)=>{
+      if(v>=0&&v<=50&&
+       (starts[q]-v+52*2)%52===idx){
+       op.tokens[k]=-1;
+       captured=true;
+      }
+     });
+    });
+   }
+  }
+
+  if(captured)sound('capture');
+
+  if(next===56){
+   players[p].done=Math.min(4,players[p].done+1);
+   statusEl.textContent='गोटी घर पहुँच गई! शानदार!';
+  }
+  else if(captured){
+   statusEl.textContent='दुश्मन की गोटी कट गई! फिर से चाल मिली।';
+  }
+  else{
+   statusEl.textContent='गोटी चल गई।';
+  }
+
+  if(players[p].done===4){
+   gameOver=true;
+   statusEl.textContent='🏆 '+names[p]+' जीत गया! LudoBaaz का बादशाह!';
+   sound('win');
+  }
+
+  const extra=dice===6||captured||next===56;
+
+  if(dice!==6)consecutiveSixes=0;
+
+  rolled=false;
+  legal=[];
+
+  if(!gameOver&&!extra){
+   nextActivePlayer();
+   consecutiveSixes=0;
+  }
+
+  updateUI();
+  draw();
+  scheduleComputer();
+ }
+
+ animateStep();
 }
 cvs.addEventListener('click',e=>{
- if(isComputerTurn())return;
+ if(isComputerTurn()||animating)return;
  const r=cvs.getBoundingClientRect(),x=(e.clientX-r.left)*600/r.width,y=(e.clientY-r.top)*600/r.height;
  let best=null,dist=1e9;
  players[turn].tokens.forEach((v,i)=>{if(!legal.includes(i))return;const [tx,ty]=pos(turn,v,i),d=Math.hypot(x-tx,y-ty);if(d<dist){dist=d;best=i}});
